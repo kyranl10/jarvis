@@ -1,6 +1,30 @@
 {
- "newest_added": "Dec 2",
+ "newest_added": "Dec 3",
  "rows": [
+  {
+   "id": "unc-34f6081f60",
+   "company": "Rivian Volkswagen Technologies",
+   "title": "Data Engineering Intern - AI & Analytics (Summer 2027)",
+   "url": "https://jobs.ashbyhq.com/rivianvw.tech/7967cd44-5469-48b8-b69f-f036e4098464?employmentType=Intern",
+   "locations": [
+    "Palo Alto, CA"
+   ],
+   "posted": 1796299200000,
+   "sheetAdded": "Dec 3",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-23c6be4f63",
+   "company": "Boll & Branch",
+   "title": "AI & QA Automation Intern",
+   "url": "https://ats.rippling.com/bollandbranch/jobs/393e2d55-063f-404b-893a-809ece6bc836",
+   "locations": [
+    "New York, NY"
+   ],
+   "posted": 1796299200000,
+   "sheetAdded": "Dec 3",
+   "source": "UNC board"
+  },
   {
    "id": "unc-69d8445ccd",
    "company": "Sports Info Solutions",
