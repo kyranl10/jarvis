@@ -1,6 +1,42 @@
 {
- "newest_added": "Dec 4",
+ "newest_added": "Dec 8",
  "rows": [
+  {
+   "id": "unc-40a576b07b",
+   "company": "Tesla",
+   "title": "Internship, Data Engineer, Applications Engineering (Winter/Spring 2027)",
+   "url": "https://www.tesla.com/careers/search/job/internship-data-engineer-applications-engineering-winter-spring-2027-285179",
+   "locations": [
+    "Fremont, CA"
+   ],
+   "posted": 1796731200000,
+   "sheetAdded": "Dec 8",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-a024d205c6",
+   "company": "Tesla",
+   "title": "Internship, Data Engineer, Data Engineering & Business Intelligence (Winter/Spring2027)",
+   "url": "https://www.tesla.com/careers/search/job/internship-data-engineer-data-engineering-business-intelligence-winter-spring2027-285291",
+   "locations": [
+    "Fremont, CA"
+   ],
+   "posted": 1796731200000,
+   "sheetAdded": "Dec 8",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-6a86db3b36",
+   "company": "Tesla",
+   "title": "Internship, Data Analyst, People Products (Winter/Spring 2027)",
+   "url": "https://www.tesla.com/careers/search/job/internship-data-analyst-people-products-winter-spring-2027-286085",
+   "locations": [
+    "Palo Alto, CA or Austin, TX"
+   ],
+   "posted": 1796731200000,
+   "sheetAdded": "Dec 8",
+   "source": "UNC board"
+  },
   {
    "id": "unc-34f6081f60",
    "company": "Rivian Volkswagen Technologies",
