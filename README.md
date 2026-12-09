@@ -1,8 +1,9 @@
 # Jarvis
 
-Kyran's personal assistant. Every few minutes it gathers the day's calendar (UNC, work, Canvas, Marching
-Tar Heels), weather, flagged email, PMA announcements, scores and internship leads, then refreshes the
-HUD and the spoken morning briefing.
+A personal data pipeline that runs itself. Every 15 minutes, GitHub Actions gathers my day from a
+dozen sources into one briefing: calendars (classes, work, Canvas, marching band), weather, flagged
+email, club announcements, sports scores and new internship postings. The results go to a phone
+dashboard (the HUD) and a spoken morning briefing.
 
 **Cost: $0.** Weather (Open-Meteo), notifications (ntfy), the refresh loop (GitHub Actions) and the
 HUD (GitHub Pages) are all free.
@@ -14,6 +15,17 @@ Gmail "Jarvis" label ───┼─> jarvis.briefing ─> private ntfy topics �
 Discord, ESPN, Meta ────┤
 data/mail.enc ──────────┘   (mail triage, written by a scheduled Claude task)
 ```
+
+**What it shows:** API and calendar (ICS) ingestion, scheduled jobs on GitHub Actions, a public repo
+designed to keep private data private (secrets, encrypted storage, unguessable topics), and a test
+suite (85 tests across 19 modules, about 2,500 lines of Python).
+
+## How I built this
+
+I designed Jarvis: what it should track, which sources to use, how the briefing reads, and how to
+keep my data private in a public repo. I built it with **Claude Code** (Anthropic's AI coding agent)
+as a pair programmer. That's why the commits are authored by Claude. I decided on each feature,
+reviewed the changes, tested them against my real accounts and keep the pipeline running.
 
 ## This repo is public
 
@@ -27,11 +39,13 @@ Anyone can read this repo and its history, so nothing private goes in it:
 
 ## Setup (about 15 minutes, Windows)
 
+Notes for running your own copy.
+
 ### 1. Get the code running locally
 In the Anaconda Prompt (or PowerShell with Python 3.12+):
 
 ```powershell
-cd C:\Users\klak\Projects\jarvis
+cd jarvis
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -55,8 +69,8 @@ Jarvis reads a published, read-only link instead.
 3. Copy the **ICS** link (not HTML) into `OUTLOOK_ICS_URL`.
 
 Anyone with this link can see your calendar, so keep it private.
-If the "Publish a calendar" section is missing, your school has turned it off. Tell Claude and
-we'll switch to a workaround.
+If the "Publish a calendar" section is missing, your school has turned it off, and you'll need
+another way to export the calendar.
 
 Try it without sending anything, then for real:
 ```powershell
