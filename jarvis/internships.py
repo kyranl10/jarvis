@@ -8,7 +8,8 @@ The tasks keep the judgment calls (reading postings, rating hire odds, applicati
   python -m jarvis.internships prune --jobs DIR
       Ids of stale jobs to delete: status new or denied, more than 7 days old by posting date (or added).
   python -m jarvis.internships hud --jobs DIR --matched N INTERN_JSON [JOBS_JSON]
-      The public jarvis-hud files: counts and this week's postings, never statuses or replies. Next to
+      The public jarvis-hud files: this week's postings with their odds scores, never statuses, replies,
+      application counts or the reasoning behind a score (the private site reads those from the store). Next to
       JOBS_JSON it also writes jobs.enc: the statuses, replies and older acted-on jobs, encrypted with
       the mail key. The refresh decrypts it and sends it through the private ntfy "-jobs" topic, so the
       internships page shows everything only when opened from Kyran's HUD link.
@@ -40,8 +41,8 @@ SCORES = [(r"data scien", 6), (r"sports", 5), (r"data analy", 5), (r"analytics",
 STATUS_GROUPS = {"new": ["new"], "progress": ["tailoring", "review", "ready"],
                  "applied": ["applied", "interview", "offer", "rejected"], "interview": ["interview", "offer"],
                  "denied": ["denied"]}
-PUBLIC_FIELDS = ("id", "company", "title", "url", "posted", "source", "terms", "locations", "details", "fit", "added",
-                 "sheetAdded")
+PUBLIC_FIELDS = ("id", "company", "title", "url", "posted", "source", "terms", "locations", "details", "added",
+                 "sheetAdded")  # plus the fit score alone; fit["why"] stays private
 
 
 def load_jobs(folder: Path) -> list[dict]:
@@ -152,31 +153,34 @@ def stale(jobs: list[dict], now_ms: int) -> list[str]:
 
 
 def hud_files(jobs: list[dict], matched: int, now_ms: int) -> tuple[dict, dict, dict]:
-    """(intern.json, jobs.json, private): the public HUD files say nothing about applications; private
-    carries each acted-on job's status and reply, and the cards of acted-on jobs too old for the public list."""
+    """(intern.json, jobs.json, private): the public HUD files say nothing about applications: no statuses,
+    replies, application counts or odds reasoning. Private carries each acted-on job's status and reply, the
+    counts and recent reply kinds, and the cards of acted-on jobs too old for the public list."""
     counts = {k: sum(j.get("status") in v for j in jobs) for k, v in STATUS_GROUPS.items()}
     fresh, seen = [], set()
     for j in sorted((j for j in jobs if j.get("status") == "new"), key=lambda j: -j.get("posted", 0)):
         if (j.get("fit") or {}).get("score", 0) >= 6 and j["company"] not in seen and len(fresh) < 3:
             seen.add(j["company"])
             fresh.append(j)
-    # Replies from the last 3 days: only what kind of reply and when; the company stays on the private page
+    # Replies from the last 3 days: only what kind of reply and when (private only)
     news = sorted((j for j in jobs if (j.get("news") or {}).get("at", 0) > now_ms - 3 * DAY_MS),
                   key=lambda j: -j["news"]["at"])[:3]
-    intern = {"updated": now_ms, "matched": matched, "counts": counts,
-              "news": [{"status": j.get("status"), "at": j["news"]["at"]} for j in news],
-              "fresh": [{"company": j["company"], "title": j["title"], "posted": j.get("posted")} for j in fresh]}
     # Public: every new job, plus acted-on ones from this week, all without status, so nothing tells them apart
     recent = lambda j: (j.get("posted") or j.get("added") or 0) >= now_ms - MAX_AGE_DAYS * DAY_MS
     shown = [j for j in jobs if j.get("status", "new") == "new" or recent(j)]
-    listing = sorted(({k: j[k] for k in PUBLIC_FIELDS if k in j} for j in shown), key=lambda j: -j.get("posted", 0))
+    public = lambda j: {**{k: j[k] for k in PUBLIC_FIELDS if k in j},
+                        **({"fit": {"score": j["fit"]["score"]}} if "score" in (j.get("fit") or {}) else {})}
+    listing = sorted((public(j) for j in shown), key=lambda j: -j.get("posted", 0))
+    intern = {"updated": now_ms, "matched": matched, "listed": len(listing),
+              "fresh": [{"company": j["company"], "title": j["title"], "posted": j.get("posted")} for j in fresh]}
     acted = [j for j in jobs if j.get("status", "new") != "new"]
-    private = {"updated": now_ms,
+    private = {"updated": now_ms, "counts": counts,
+               "news": [{"s": j.get("status"), "a": j["news"]["at"]} for j in news],
                "status": {j["id"]: {"s": j["status"], **({"n": j["news"]["text"], "a": j["news"]["at"]} if j.get("news") else {})}
                           for j in acted},
                "cards": [{k: j[k] for k in ("id", "company", "title", "url", "posted", "source") if k in j}
                          for j in acted if not recent(j)]}
-    return intern, {"updated": now_ms, "matched": matched, "counts": counts, "jobs": listing}, private
+    return intern, {"updated": now_ms, "matched": matched, "jobs": listing}, private
 
 
 def _fetch_json(url: str):

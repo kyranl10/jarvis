@@ -41,14 +41,18 @@ def test_stale_keeps_anything_acted_on():
 
 
 def test_hud_files_leak_no_application_details():
-    jobs = [{"id": "n", "company": "Open Co", "title": "Data Intern", "status": "new", "posted": NOW, "fit": {"score": 7}},
+    jobs = [{"id": "n", "company": "Open Co", "title": "Data Intern", "status": "new", "posted": NOW,
+             "fit": {"score": 7, "why": "Strong R and sports fit"}},
             {"id": "a", "company": "Applied Co", "title": "Analyst", "status": "interview", "posted": NOW,
              "news": {"at": NOW - DAY, "text": "Applied Co wants to talk"}}]
     jobs.append({"id": "old", "company": "Old Co", "title": "Analyst", "status": "applied", "posted": NOW - 20 * DAY})
     intern, listing, private = ix.hud_files(jobs, 10, NOW)
     assert "Applied Co wants" not in json.dumps([intern, listing]) and "Old Co" not in json.dumps([intern, listing])
     assert "status" not in json.dumps(listing["jobs"])
-    assert intern["counts"]["interview"] == 1 and intern["news"] == [{"status": "interview", "at": NOW - DAY}]
+    public = json.dumps([intern, listing])
+    assert "counts" not in public and "news" not in public and "Strong R" not in public  # no totals, reply kinds or odds reasoning
+    assert listing["jobs"][0]["fit"] == {"score": 7} and intern["listed"] == 2
+    assert private["counts"]["interview"] == 1 and private["news"] == [{"s": "interview", "a": NOW - DAY}]
     assert [j["id"] for j in listing["jobs"]] == ["n", "a"] and intern["fresh"][0]["company"] == "Open Co"
     assert private["status"] == {"a": {"s": "interview", "n": "Applied Co wants to talk", "a": NOW - DAY}, "old": {"s": "applied"}}
     assert [c["id"] for c in private["cards"]] == ["old"]
