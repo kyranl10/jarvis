@@ -1,6 +1,18 @@
 {
- "newest_added": "Dec 14",
+ "newest_added": "Dec 15",
  "rows": [
+  {
+   "id": "unc-5c7fab00e1",
+   "company": "Sephora",
+   "title": "Intern-AI Analyst, Merchandising",
+   "url": "https://www.inside-sephora.com/en/usa/jobs/intern-ai-analyst-merchandising-298055",
+   "locations": [
+    "San Francisco, CA"
+   ],
+   "posted": 1797249600000,
+   "sheetAdded": "Dec 15",
+   "source": "UNC board"
+  },
   {
    "id": "unc-8f2011f10b",
    "company": "Indianapolis Colts",
@@ -11,6 +23,30 @@
    ],
    "posted": 1797249600000,
    "sheetAdded": "Dec 14",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-3bd7cb304a",
+   "company": "Tiffany & Co.",
+   "title": "Internship - CVM Group Budgets & Data",
+   "url": "https://www.tiffanycareers.com/",
+   "locations": [
+    "New York, NY"
+   ],
+   "posted": 1797076800000,
+   "sheetAdded": "Dec 15",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-f1ff272a26",
+   "company": "Tiffany & Co.",
+   "title": "Internship - Digital Product Analytic",
+   "url": "https://www.tiffanycareers.com/",
+   "locations": [
+    "New York, NY"
+   ],
+   "posted": 1797076800000,
+   "sheetAdded": "Dec 15",
    "source": "UNC board"
   },
   {
