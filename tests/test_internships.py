@@ -116,3 +116,16 @@ def test_digest_numbers_stick_and_letters_split():
     assert [c["id"] for c in out["letters"]] == ["c"]
     assert "submit 1, 3, 4" in out["text"] and "A: Data Intern (odds 8/10, cloud)" in out["text"]
     assert [c["id"] for c in ix.digest(fresh, day, max_picks=1)["picks"]] == ["b"]
+
+
+def test_digest_never_reuses_an_approved_number():
+    from jarvis.internships import digest
+    good = lambda i: {"id": f"j{i}", "company": "C", "title": "T", "status": "new",
+                      "fit": {"score": 8, "why": "Good match."}, "posted": i}
+    jobs = [good(1), good(2)]
+    digest(jobs, "2026-12-15", max_picks=2)
+    top = max(jobs, key=lambda j: j["pick"]["n"])
+    top["status"] = "queued"
+    jobs.append(good(3))
+    digest(jobs, "2026-12-15", max_picks=2)
+    assert jobs[2]["pick"]["n"] == 3

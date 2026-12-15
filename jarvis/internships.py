@@ -202,7 +202,9 @@ def digest(jobs: list[dict], day: str, max_picks: int = 15, min_fit: int = 6) ->
     pool = [j for j in rated if j not in letters]
     kept = sorted((j for j in pool if (j.get("pick") or {}).get("day") == day), key=lambda j: j["pick"]["n"])
     rest = sorted((j for j in pool if j not in kept), key=lambda j: (-fit(j), -j.get("posted", 0)))
-    picks, n = list(kept), max((j["pick"]["n"] for j in kept), default=0)
+    # Continue after the highest number given today to any job (approved ones included), so a number is never reused.
+    picks = list(kept)
+    n = max(((j.get("pick") or {}).get("n", 0) for j in jobs if (j.get("pick") or {}).get("day") == day), default=0)
     for j in rest:
         if len(picks) >= max_picks:
             break
