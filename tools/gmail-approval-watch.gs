@@ -8,7 +8,10 @@
  *    So Jarvis saves each email as a draft whose subject starts with "[relay]" (or
  *    "[relay:THREAD_ID]" for a reply in that thread). This script turns each such draft
  *    back into real links, sends it to YOU ONLY under the sender name "Jarvis", labels it "Jarvis-sent" and deletes the
- *    draft. It never sends to anyone else, whatever the draft says.
+ *    draft. It never sends to anyone else, whatever the draft says. A draft tagged
+ *    "[relay+resume]" (or "[relay+resume:THREAD_ID]") also gets your resume PDF attached:
+ *    the newest email in Sent titled "Jarvis: resume file" that has Kyran_Lakhia_Resume.pdf.
+ *    Any attachments on the draft itself are passed through too.
  *
  * 2. WATCH. It looks in your Sent folder for your replies to "Jarvis: N internship picks"
  *    emails and, for each new one, fires the Internship scan's API trigger. It sends only a
@@ -28,6 +31,8 @@
 
 const QUERY = 'in:sent subject:"internship picks for" newer_than:2d';
 const RELAY_LABEL = 'Jarvis-sent';
+const RESUME_NAME = 'Kyran_Lakhia_Resume.pdf';
+const RESUME_QUERY = 'in:sent subject:"Jarvis: resume file" filename:' + RESUME_NAME;
 
 function setup() {
   teardown();
@@ -74,14 +79,20 @@ function relayDrafts() {
   const sent = [];
   GmailApp.getDrafts().forEach(d => {
     const m = d.getMessage();
-    const tag = (m.getSubject() || '').match(/^\[relay(?::([0-9a-f]+))?\]\s*/i);
+    const tag = (m.getSubject() || '').match(/^\[relay(\+resume)?(?::([0-9a-f]+))?\]\s*/i);
     if (!tag) return;                                          // not a Jarvis draft
     const to = (m.getTo() || '').toLowerCase();
     if (to.split(',').length !== 1 || !to.includes(me) || m.getCc() || m.getBcc()) return;  // only to you
     const subject = m.getSubject().slice(tag[0].length);
     const html = unwrap(m.getBody());
     const text = unwrap(m.getPlainBody());
-    let threadId = tag[1] || null, inReplyTo = '';
+    const files = m.getAttachments({ includeInlineImages: false });
+    if (tag[1]) {
+      const r = resumeBlob();
+      if (!r) return;                                          // no resume email yet: leave the draft
+      if (!files.some(f => f.getName() === RESUME_NAME)) files.push(r);
+    }
+    let threadId = tag[2] || null, inReplyTo = '';
     if (threadId) {
       try {
         const msgs = GmailApp.getThreadById(threadId).getMessages().filter(x => !x.isDraft());
@@ -90,7 +101,7 @@ function relayDrafts() {
         threadId = null;                                       // thread gone: send as a new email
       }
     }
-    const raw = mime(me, subject, text, html, inReplyTo);
+    const raw = mime(me, subject, text, html, inReplyTo, files);
     const body = { raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8) };
     if (threadId) body.threadId = threadId;
     const res = Gmail.Users.Messages.send(body, 'me');
@@ -112,8 +123,8 @@ function unwrap(s) {
     });
 }
 
-function mime(me, subject, text, html, inReplyTo) {
-  const b = 'jarvis_' + Date.now();
+function mime(me, subject, text, html, inReplyTo, files) {
+  const b = 'jarvis_' + Date.now(), mixed = 'jarvismix_' + Date.now();
   const enc = s => Utilities.base64Encode(s, Utilities.Charset.UTF_8).replace(/.{76}/g, '$&\r\n');
   // Plain text has no HTML escaping; undo the &amp; that unwrap() added for the HTML part.
   const plain = text.replace(/&amp;/g, '&');
@@ -122,11 +133,34 @@ function mime(me, subject, text, html, inReplyTo) {
     'Subject: =?UTF-8?B?' + Utilities.base64Encode(subject, Utilities.Charset.UTF_8) + '?=',
     'MIME-Version: 1.0', 'X-Jarvis: relay'];
   if (inReplyTo) lines.push('In-Reply-To: ' + inReplyTo, 'References: ' + inReplyTo);
+  if (files && files.length) lines.push('Content-Type: multipart/mixed; boundary="' + mixed + '"', '', '--' + mixed);
   lines.push('Content-Type: multipart/alternative; boundary="' + b + '"', '',
     '--' + b, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc(plain),
     '--' + b, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc(html),
     '--' + b + '--', '');
+  (files || []).forEach(f => {
+    const name = f.getName().replace(/[\r\n"]/g, '');
+    lines.push('--' + mixed,
+      'Content-Type: ' + (f.getContentType() || 'application/octet-stream') + '; name="' + name + '"',
+      'Content-Disposition: attachment; filename="' + name + '"',
+      'Content-Transfer-Encoding: base64', '',
+      Utilities.base64Encode(f.getBytes()).replace(/.{76}/g, '$&\r\n'), '');
+  });
+  if (files && files.length) lines.push('--' + mixed + '--', '');
   return lines.join('\r\n');
+}
+
+// The resume PDF from the newest "Jarvis: resume file" email in Sent (null if there is none).
+function resumeBlob() {
+  const threads = GmailApp.search(RESUME_QUERY, 0, 5);
+  let best = null;
+  threads.forEach(t => t.getMessages().forEach(m => {
+    if (m.isDraft()) return;
+    const a = m.getAttachments().find(x => x.getName() === RESUME_NAME);
+    if (a && (!best || m.getDate() > best.date)) best = { date: m.getDate(), blob: a.copyBlob().setName(RESUME_NAME) };
+  }));
+  if (!best) console.error('No "Jarvis: resume file" email with ' + RESUME_NAME + ' in Sent.');
+  return best ? best.blob : null;
 }
 
 function labelId() {
