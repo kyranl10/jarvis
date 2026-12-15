@@ -11,7 +11,9 @@
  *    draft. It never sends to anyone else, whatever the draft says. A draft tagged
  *    "[relay+resume]" (or "[relay+resume:THREAD_ID]") also gets your resume PDF attached:
  *    the newest email in Sent titled "Jarvis: resume file" that has Kyran_Lakhia_Resume.pdf.
- *    Any attachments on the draft itself are passed through too.
+ *    "+transcript" works the same way with "Jarvis: transcript file" and
+ *    Kyran_Lakhia_Unofficial_Transcript.pdf; both can be combined ("[relay+resume+transcript]").
+ *    Any attachments on the draft itself are passed through too. Drafts go out oldest first.
  *
  * 2. WATCH. It looks in your Sent folder for your replies to "Jarvis: N internship picks"
  *    emails and, for each new one, fires the Internship scan's API trigger. It sends only a
@@ -31,8 +33,10 @@
 
 const QUERY = 'in:sent subject:"internship picks for" newer_than:2d';
 const RELAY_LABEL = 'Jarvis-sent';
-const RESUME_NAME = 'Kyran_Lakhia_Resume.pdf';
-const RESUME_QUERY = 'in:sent subject:"Jarvis: resume file" filename:' + RESUME_NAME;
+const FILES = {
+  resume:     { name: 'Kyran_Lakhia_Resume.pdf',                 subject: 'Jarvis: resume file' },
+  transcript: { name: 'Kyran_Lakhia_Unofficial_Transcript.pdf',  subject: 'Jarvis: transcript file' }
+};
 
 function setup() {
   teardown();
@@ -77,9 +81,11 @@ function checkReplies(silent) {
 function relayDrafts() {
   const me = Session.getActiveUser().getEmail().toLowerCase();
   const sent = [];
-  GmailApp.getDrafts().forEach(d => {
-    const m = d.getMessage();
-    const tag = (m.getSubject() || '').match(/^\[relay(\+resume)?(?::([0-9a-f]+))?\]\s*/i);
+  GmailApp.getDrafts()
+    .map(d => ({ d: d, m: d.getMessage() }))
+    .sort((a, b) => a.m.getDate() - b.m.getDate())            // oldest first, so replies arrive in order
+    .forEach(({ d, m }) => {
+    const tag = (m.getSubject() || '').match(/^\[relay((?:\+(?:resume|transcript))*)(?::([0-9a-f]+))?\]\s*/i);
     if (!tag) return;                                          // not a Jarvis draft
     const to = (m.getTo() || '').toLowerCase();
     if (to.split(',').length !== 1 || !to.includes(me) || m.getCc() || m.getBcc()) return;  // only to you
@@ -87,10 +93,11 @@ function relayDrafts() {
     const html = unwrap(m.getBody());
     const text = unwrap(m.getPlainBody());
     const files = m.getAttachments({ includeInlineImages: false });
-    if (tag[1]) {
-      const r = resumeBlob();
-      if (!r) return;                                          // no resume email yet: leave the draft
-      if (!files.some(f => f.getName() === RESUME_NAME)) files.push(r);
+    const wanted = (tag[1] || '').toLowerCase().split('+').filter(Boolean);
+    for (const key of wanted) {
+      const blob = storedFile(FILES[key]);
+      if (!blob) return;                                       // stored file missing: leave the draft
+      if (!files.some(f => f.getName() === FILES[key].name)) files.push(blob);
     }
     let threadId = tag[2] || null, inReplyTo = '';
     if (threadId) {
@@ -150,16 +157,16 @@ function mime(me, subject, text, html, inReplyTo, files) {
   return lines.join('\r\n');
 }
 
-// The resume PDF from the newest "Jarvis: resume file" email in Sent (null if there is none).
-function resumeBlob() {
-  const threads = GmailApp.search(RESUME_QUERY, 0, 5);
+// A stored PDF from the newest email in Sent with that subject and file (null if there is none).
+function storedFile(f) {
+  const threads = GmailApp.search('in:sent subject:"' + f.subject + '" filename:' + f.name, 0, 5);
   let best = null;
   threads.forEach(t => t.getMessages().forEach(m => {
     if (m.isDraft()) return;
-    const a = m.getAttachments().find(x => x.getName() === RESUME_NAME);
-    if (a && (!best || m.getDate() > best.date)) best = { date: m.getDate(), blob: a.copyBlob().setName(RESUME_NAME) };
+    const a = m.getAttachments().find(x => x.getName() === f.name);
+    if (a && (!best || m.getDate() > best.date)) best = { date: m.getDate(), blob: a.copyBlob().setName(f.name) };
   }));
-  if (!best) console.error('No "Jarvis: resume file" email with ' + RESUME_NAME + ' in Sent.');
+  if (!best) console.error('No "' + f.subject + '" email with ' + f.name + ' in Sent.');
   return best ? best.blob : null;
 }
 
