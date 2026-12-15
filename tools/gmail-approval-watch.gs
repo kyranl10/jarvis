@@ -1,22 +1,33 @@
 /**
- * Jarvis: wake the Internship scan as soon as you reply to a picks email.
+ * Jarvis: Gmail helper that runs in your own Google account (script.google.com).
  *
- * Runs in your own Google account (script.google.com). Every minute it looks in your
- * Sent folder for replies to "Jarvis: N internship picks for DAY" emails and, for each
- * new one, fires the Internship scan's API trigger. It sends only a wake-up note; Jarvis
- * itself re-reads your Sent folder and decides what you approved, so nothing in this
- * script can approve an application on its own.
+ * Every minute it does two things:
+ *
+ * 1. RELAY. Jarvis can't send emails with normal links: Gmail's sending tool wraps every
+ *    link in an unsigned google.com/url redirect, which stops on a "Redirect Notice" page.
+ *    So Jarvis saves each email as a draft whose subject starts with "[relay]" (or
+ *    "[relay:THREAD_ID]" for a reply in that thread). This script turns each such draft
+ *    back into real links, sends it to YOU ONLY under the sender name "Jarvis", labels it "Jarvis-sent" and deletes the
+ *    draft. It never sends to anyone else, whatever the draft says.
+ *
+ * 2. WATCH. It looks in your Sent folder for your replies to "Jarvis: N internship picks"
+ *    emails and, for each new one, fires the Internship scan's API trigger. It sends only a
+ *    wake-up note; Jarvis itself re-reads your Sent folder and decides what you approved,
+ *    so nothing in this script can approve an application on its own. Emails this script
+ *    relayed for Jarvis never count as your replies.
  *
  * Setup (once):
  *   1. script.google.com -> New project, paste this file, save.
- *   2. Project Settings -> Script properties -> add:
+ *   2. Editor -> Services (+) -> Gmail API -> Add (identifier "Gmail").
+ *   3. Project Settings -> Script properties -> add:
  *        ROUTINE_URL   = the Internship scan's API trigger URL (ends in /routines/trig_...)
  *        ROUTINE_TOKEN = that trigger's token
- *   3. Run setup() once and allow the Gmail permission it asks for.
+ *   4. Run setup() once and allow the Gmail permissions it asks for.
  * To stop: run teardown(), or delete the project.
  */
 
 const QUERY = 'in:sent subject:"internship picks for" newer_than:2d';
+const RELAY_LABEL = 'Jarvis-sent';
 
 function setup() {
   teardown();
@@ -33,22 +44,103 @@ function teardown() {
 
 function checkReplies(silent) {
   const props = PropertiesService.getScriptProperties();
-  const seen = JSON.parse(props.getProperty('SEEN') || '[]');
+  let seen = JSON.parse(props.getProperty('SEEN') || '[]');
+  try {
+    seen = seen.concat(relayDrafts());   // Jarvis's own emails are never your replies
+  } catch (e) {
+    console.error('Relay failed: ' + e);
+  }
   const me = Session.getActiveUser().getEmail().toLowerCase();
   const fresh = [];
   GmailApp.search(QUERY, 0, 20).forEach(thread => {
     thread.getMessages().forEach(m => {
       const id = m.getId();
       if (seen.includes(id)) return;
+      if (m.isDraft()) return;
       if (!m.getFrom().toLowerCase().includes(me)) return;   // only messages you sent
-      if (!/^re:/i.test(m.getSubject())) return;              // only replies, not the digest itself
+      if (!/^re:/i.test(m.getSubject())) return;              // only replies, not the picks email itself
+      if (m.getHeader('X-Jarvis') === 'relay') { seen.push(id); return; }  // sent by Jarvis
       fresh.push(id);
     });
   });
-  if (!fresh.length) return;
-  if (silent !== true) fire(props, fresh.length);
-  props.setProperty('SEEN', JSON.stringify(seen.concat(fresh).slice(-200)));
+  if (fresh.length && silent !== true) fire(props, fresh.length);
+  props.setProperty('SEEN', JSON.stringify(seen.concat(fresh).slice(-300)));
 }
+
+// ---- Relay -------------------------------------------------------------------------------
+
+function relayDrafts() {
+  const me = Session.getActiveUser().getEmail().toLowerCase();
+  const sent = [];
+  GmailApp.getDrafts().forEach(d => {
+    const m = d.getMessage();
+    const tag = (m.getSubject() || '').match(/^\[relay(?::([0-9a-f]+))?\]\s*/i);
+    if (!tag) return;                                          // not a Jarvis draft
+    const to = (m.getTo() || '').toLowerCase();
+    if (to.split(',').length !== 1 || !to.includes(me) || m.getCc() || m.getBcc()) return;  // only to you
+    const subject = m.getSubject().slice(tag[0].length);
+    const html = unwrap(m.getBody());
+    const text = unwrap(m.getPlainBody());
+    let threadId = tag[1] || null, inReplyTo = '';
+    if (threadId) {
+      try {
+        const msgs = GmailApp.getThreadById(threadId).getMessages().filter(x => !x.isDraft());
+        inReplyTo = msgs[msgs.length - 1].getHeader('Message-ID') || '';
+      } catch (e) {
+        threadId = null;                                       // thread gone: send as a new email
+      }
+    }
+    const raw = mime(me, subject, text, html, inReplyTo);
+    const body = { raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8) };
+    if (threadId) body.threadId = threadId;
+    const res = Gmail.Users.Messages.send(body, 'me');
+    Gmail.Users.Messages.modify({ addLabelIds: [labelId()] }, 'me', res.id);
+    d.deleteDraft();
+    sent.push(res.id);
+  });
+  return sent;
+}
+
+// Turn Gmail's https://www.google.com/url?q=REAL&source=gmail&ust=...&sa=E back into REAL.
+function unwrap(s) {
+  return (s || '').replace(
+    /https:\/\/www\.google\.com\/url\?q=(.*?)(?:&amp;|&)source=gmail(?:&amp;|&)ust=\d+(?:&amp;|&)sa=E/g,
+    (all, q) => {
+      let url = q.replace(/&amp;/g, '&');
+      if (/^https?%3A/i.test(url)) { try { url = decodeURIComponent(url); } catch (e) {} }
+      return /^https?:\/\//i.test(url) ? url.replace(/&/g, '&amp;') : all;
+    });
+}
+
+function mime(me, subject, text, html, inReplyTo) {
+  const b = 'jarvis_' + Date.now();
+  const enc = s => Utilities.base64Encode(s, Utilities.Charset.UTF_8).replace(/.{76}/g, '$&\r\n');
+  // Plain text has no HTML escaping; undo the &amp; that unwrap() added for the HTML part.
+  const plain = text.replace(/&amp;/g, '&');
+  const lines = [
+    'From: "Jarvis" <' + me + '>', 'To: ' + me,
+    'Subject: =?UTF-8?B?' + Utilities.base64Encode(subject, Utilities.Charset.UTF_8) + '?=',
+    'MIME-Version: 1.0', 'X-Jarvis: relay'];
+  if (inReplyTo) lines.push('In-Reply-To: ' + inReplyTo, 'References: ' + inReplyTo);
+  lines.push('Content-Type: multipart/alternative; boundary="' + b + '"', '',
+    '--' + b, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc(plain),
+    '--' + b, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc(html),
+    '--' + b + '--', '');
+  return lines.join('\r\n');
+}
+
+function labelId() {
+  const props = PropertiesService.getScriptProperties();
+  const cached = props.getProperty('RELAY_LABEL_ID');
+  if (cached) return cached;
+  const found = (Gmail.Users.Labels.list('me').labels || []).find(l => l.name === RELAY_LABEL);
+  const id = found ? found.id : Gmail.Users.Labels.create({
+    name: RELAY_LABEL, labelListVisibility: 'labelShow', messageListVisibility: 'show' }, 'me').id;
+  props.setProperty('RELAY_LABEL_ID', id);
+  return id;
+}
+
+// ---- Wake-up -----------------------------------------------------------------------------
 
 function fire(props, n) {
   const url = (props.getProperty('ROUTINE_URL') || '').trim().replace(/\/+$/, '')
