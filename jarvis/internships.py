@@ -222,7 +222,8 @@ def digest(jobs: list[dict], day: str, max_picks: int = 15, min_fit: int = 6) ->
     if out["letters"]:
         lines.append("\nGood matches that require a cover letter (not applied automatically; say which to draft):")
         lines += [f"- {c['company']}: {c['title']} (odds {c['fit']}/10) {c['url']}" for c in out["letters"]]
-    lines.append('\nReply in the Jarvis thread with the numbers to submit, like "submit 1, 3, 4" or "submit all". '
+    lines.append('\nReply to this email (or in the Jarvis thread) with the numbers to submit, like "submit 1, 3, 4", '
+                 '"submit all" or "skip 2". '
                  "Approving one means I fill it with your saved answers and check its required terms and privacy "
                  "boxes; anything new I stop and ask about.")
     out["text"] = "\n".join(lines)
