@@ -98,3 +98,21 @@ def test_different_postings_stay_apart():
     assert not ix.same_job({"company": "Stryker", "title": "Data Engineering - Indiana"},
                            {"company": "Stryker", "title": "Statistical Programming - California"})
     assert not ix.same_job({"company": "Acme", "title": "Data Analyst Intern"}, {"company": "Beta", "title": "Data Analyst Intern"})
+
+
+def test_digest_numbers_stick_and_letters_split():
+    day = "2026-12-16"
+    jobs = [{"id": "a", "company": "A", "title": "Data Intern", "fit": {"score": 8, "why": "Python match"}, "apply": "cloud"},
+            {"id": "b", "company": "B", "title": "Analyst", "fit": {"score": 6, "why": "ok"}, "pick": {"day": day, "n": 1}},
+            {"id": "c", "company": "C", "title": "DS", "fit": {"score": 9, "why": "great"},
+             "details": {"coverLetter": "required"}},
+            {"id": "d", "company": "D", "title": "x", "fit": {"score": 9, "why": ix.UNREAD}},
+            {"id": "e", "company": "E", "title": "x", "fit": {"score": 4, "why": "weak"}},
+            {"id": "f", "company": "F", "title": "x", "status": "applied", "fit": {"score": 9, "why": "y"}}]
+    fresh = json.loads(json.dumps(jobs))
+    out = ix.digest(jobs, day)
+    assert [(c["id"], c["n"]) for c in out["picks"]] == [("b", 1), ("a", 2)]
+    assert ix.digest(jobs, day)["picks"] == out["picks"]  # numbers stick for the day
+    assert [c["id"] for c in out["letters"]] == ["c"]
+    assert "submit 1, 3, 4" in out["text"] and "A: Data Intern (odds 8/10, cloud)" in out["text"]
+    assert [c["id"] for c in ix.digest(fresh, day, max_picks=1)["picks"]] == ["b"]

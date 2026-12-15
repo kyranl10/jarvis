@@ -7,6 +7,11 @@ The tasks keep the judgment calls (reading postings, rating hire odds, applicati
       best first: not already in DIR, no same company-and-title duplicates, within the one-week rule.
   python -m jarvis.internships prune --jobs DIR
       Ids of stale jobs to delete: status new or denied, more than 7 days old by posting date (or added).
+  python -m jarvis.internships digest --jobs DIR --day YYYY-MM-DD [--max N] [--min-fit N]
+      Today's numbered picks, best odds first: new jobs with a real fit score, numbered 1..N once per day (the
+      numbers stick, so "submit 2, 5" means the same jobs all day). Writes pick {day, n} into each picked job file
+      and prints {day, picks, letters, text}: letters are good matches that require a cover letter (listed, never
+      applied to automatically) and text is the email/thread version.
   python -m jarvis.internships hud --jobs DIR --matched N INTERN_JSON [JOBS_JSON]
       The public jarvis-hud files: this week's postings with their odds scores, never statuses, replies,
       application counts or the reasoning behind a score (the private site reads those from the store). Next to
@@ -29,16 +34,16 @@ UNC = Path(__file__).resolve().parent.parent / "data" / "unc.json"
 DAY_MS = 864e5
 MAX_AGE_DAYS = 7  # Kyran's one-week rule (Oct 14)
 
-# Filters (Kyran's answers, Oct 14): summer 2027 plus co-ops, all data roles, US plus remote, bachelor's-eligible
+# Filters (Kyran's answers, Oct 14; sports boost dropped Dec 15): summer 2027 plus co-ops, all data roles, US plus remote, bachelor's-eligible
 TERMS = {"Summer 2027", "Fall 2027", "Spring 2027", "Winter 2027", "Spring 2028"}
 US = re.compile(r", (A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]"
                 r"|W[AIVY])\b|\bRemote\b|United States|\bUSA?\b", re.I)
 DATA = re.compile(r"data|analyt|machine learning|\bML\b|\bAI\b|quant|statist|insight|business intel|decision science", re.I)
-SCORES = [(r"data scien", 6), (r"sports", 5), (r"data analy", 5), (r"analytics", 4), (r"business intel|insight", 3),
+SCORES = [(r"data scien", 6), (r"data analy", 5), (r"analytics", 4), (r"business intel|insight", 3),
           (r"statist", 3), (r"machine learning|\bML\b", 2), (r"\bAI\b", 1), (r"quant", 1),
           (r"research", -1), (r"engineer", -2), (r"hardware|firmware|embedded", -4)]
 
-STATUS_GROUPS = {"new": ["new"], "progress": ["tailoring", "review", "ready"],
+STATUS_GROUPS = {"new": ["new"], "progress": ["tailoring", "review", "ready", "queued", "held"],
                  "applied": ["applied", "interview", "offer", "rejected"], "interview": ["interview", "offer"],
                  "denied": ["denied"]}
 PUBLIC_FIELDS = ("id", "company", "title", "url", "posted", "source", "terms", "locations", "details", "added",
@@ -183,6 +188,47 @@ def hud_files(jobs: list[dict], matched: int, now_ms: int) -> tuple[dict, dict, 
     return intern, {"updated": now_ms, "matched": matched, "jobs": listing}, private
 
 
+UNREAD = "Couldn't read the posting's requirements."
+HOW = {"cloud": "cloud", "laptop": "laptop", "link": "find link"}
+
+
+def digest(jobs: list[dict], day: str, max_picks: int = 15, min_fit: int = 6) -> dict:
+    """The day's numbered picks. Only status-new jobs whose fit was rated from the posting itself; a job picked
+    earlier the same day keeps its number. Jobs needing a cover letter go to `letters` instead of the picks."""
+    fit = lambda j: (j.get("fit") or {}).get("score", 0)
+    rated = [j for j in jobs if j.get("status", "new") == "new" and fit(j) >= min_fit
+             and (j.get("fit") or {}).get("why") != UNREAD]
+    letters = [j for j in rated if (j.get("details") or {}).get("coverLetter") == "required"]
+    pool = [j for j in rated if j not in letters]
+    kept = sorted((j for j in pool if (j.get("pick") or {}).get("day") == day), key=lambda j: j["pick"]["n"])
+    rest = sorted((j for j in pool if j not in kept), key=lambda j: (-fit(j), -j.get("posted", 0)))
+    picks, n = list(kept), max((j["pick"]["n"] for j in kept), default=0)
+    for j in rest:
+        if len(picks) >= max_picks:
+            break
+        n += 1
+        j["pick"] = {"day": day, "n": n}
+        picks.append(j)
+    card = lambda j: {"n": j.get("pick", {}).get("n"), "id": j["id"], "company": j.get("company"), "title": j.get("title"),
+                      "location": ", ".join(j.get("locations") or []) or (j.get("details") or {}).get("location"),
+                      "pay": (j.get("details") or {}).get("pay"), "fit": fit(j), "why": (j.get("fit") or {}).get("why"),
+                      "apply": j.get("apply", "laptop"), "url": j.get("applyUrl") or j.get("url")}
+    out = {"day": day, "picks": [card(j) for j in picks], "letters": [card(j) for j in letters[:5]]}
+    lines = [f"Jarvis internship picks for {day}: {len(picks)} to approve."]
+    for c in out["picks"]:
+        extra = " · ".join(x for x in (c["location"], c["pay"]) if x)
+        lines.append(f"{c['n']}. {c['company']}: {c['title']} (odds {c['fit']}/10, {HOW.get(c['apply'], c['apply'])})"
+                     + (f"\n   {extra}" if extra else "") + (f"\n   {c['why']}" if c["why"] else "") + f"\n   {c['url']}")
+    if out["letters"]:
+        lines.append("\nGood matches that require a cover letter (not applied automatically; say which to draft):")
+        lines += [f"- {c['company']}: {c['title']} (odds {c['fit']}/10) {c['url']}" for c in out["letters"]]
+    lines.append('\nReply in the Jarvis thread with the numbers to submit, like "submit 1, 3, 4" or "submit all". '
+                 "Approving one means I fill it with your saved answers and check its required terms and privacy "
+                 "boxes; anything new I stop and ask about.")
+    out["text"] = "\n".join(lines)
+    return out
+
+
 def _fetch_json(url: str):
     with urllib.request.urlopen(url, timeout=60) as r:
         return json.load(r)
@@ -191,7 +237,10 @@ def _fetch_json(url: str):
 def main(argv: list[str]) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["scan", "prune", "hud"])
+    ap.add_argument("command", choices=["scan", "prune", "hud", "digest"])
+    ap.add_argument("--day", help="digest: the date the numbers belong to, YYYY-MM-DD")
+    ap.add_argument("--max", type=int, default=15, help="digest: at most this many picks")
+    ap.add_argument("--min-fit", type=int, default=6, help="digest: lowest odds score to include")
     ap.add_argument("--jobs", type=Path, required=True, help="folder of job JSON files")
     ap.add_argument("--since", type=int, default=0, help="scan: Simplify listings posted after this (unix seconds)")
     ap.add_argument("--top", type=int, default=0, help="scan: at most this many from Simplify")
@@ -206,6 +255,16 @@ def main(argv: list[str]) -> None:
         unc = candidates(from_unc(board), jobs + simplify, now, min_score=None)  # the board is already filtered
         json.dump({"unc_newest_added": board.get("newest_added"), "jobs": simplify + unc}, sys.stdout,
                   ensure_ascii=False, indent=1)
+    elif a.command == "digest":
+        out = digest(jobs, a.day or time.strftime("%Y-%m-%d"), a.max, a.min_fit)
+        picked = {c["id"] for c in out["picks"]}
+        for j in jobs:
+            if j["id"] in picked:
+                f = a.jobs / f"{j['id']}.json"
+                raw = json.loads(f.read_text(encoding="utf-8"))
+                (raw.get("data", raw))["pick"] = j["pick"]
+                f.write_text(json.dumps(raw, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
     elif a.command == "prune":
         json.dump(stale(jobs, now), sys.stdout)
     else:
