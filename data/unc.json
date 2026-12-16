@@ -1,6 +1,31 @@
 {
- "newest_added": "Dec 15",
+ "newest_added": "Dec 16",
  "rows": [
+  {
+   "id": "unc-a21658cd89",
+   "company": "TMobile",
+   "title": "Summer 2027 Assoc AI Engineer Internship",
+   "url": "https://careers.t-mobile.com/summer-2027-assoc-ai-engineer-internship/job/41098459CF0B94062E8E6D1939C8EE38",
+   "locations": [
+    "Overland Park, KS"
+   ],
+   "posted": 1797422400000,
+   "sheetAdded": "Dec 16",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-721a61b8e1",
+   "company": "SalesForce",
+   "title": "AI Labs Summer Internship, Emerging Talent",
+   "url": "https://salesforce.wd12.myworkdayjobs.com/en-US/Futureforce_Internships/job/AI-Labs-Summer-Internship--Emerging-Talent_JR366248-2",
+   "locations": [
+    "San Francisco, CA",
+    "Bellevue, WA"
+   ],
+   "posted": 1797422400000,
+   "sheetAdded": "Dec 16",
+   "source": "UNC board"
+  },
   {
    "id": "unc-03b8063f3e",
    "company": "TikTok",
@@ -11,6 +36,43 @@
    ],
    "posted": 1797336000000,
    "sheetAdded": "Dec 15",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-b8da0c925c",
+   "company": "Workday",
+   "title": "Data Scientist Intern",
+   "url": "https://workday.wd5.myworkdayjobs.com/Workday_Early_Career/job/USA-CA-Pleasanton/Data-Scientist-Intern_JR-0112541",
+   "locations": [
+    "Pleasnton, CA"
+   ],
+   "posted": 1797249600000,
+   "sheetAdded": "Dec 16",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-11b2263fc2",
+   "company": "TMobile",
+   "title": "Summer 2027 AI Engineering Internship",
+   "url": "https://careers.t-mobile.com/summer-2027-ai-engineering-internship/job/E480F2133AB16E2EAEFA3C60E92C4DDC",
+   "locations": [
+    "Bellevue, WA"
+   ],
+   "posted": 1797249600000,
+   "sheetAdded": "Dec 16",
+   "deadline": "Dec 22",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-8f1a6b065b",
+   "company": "SalesForce",
+   "title": "Summer 2027 Intern - AI Builder",
+   "url": "https://salesforce.wd12.myworkdayjobs.com/Futureforce_Internships/job/New-York---New-York/Summer-2027-Intern---AI-Builder_JR372300",
+   "locations": [
+    "New York, NY"
+   ],
+   "posted": 1797249600000,
+   "sheetAdded": "Dec 16",
    "source": "UNC board"
   },
   {
@@ -73,6 +135,18 @@
    ],
    "posted": 1797076800000,
    "sheetAdded": "Dec 15",
+   "source": "UNC board"
+  },
+  {
+   "id": "unc-4f73cf02a8",
+   "company": "TMobile",
+   "title": "Summer 2027 Database Platform Engineering Site Reliability Engineering | SRE | Internship",
+   "url": "https://careers.t-mobile.com/summer-2027-database-platform-engineering-site-reliability-engineering-sre-internship/job/8A45A7E685E0633BDDF280547E293F48",
+   "locations": [
+    "Atlanta, GA"
+   ],
+   "posted": 1796990400000,
+   "sheetAdded": "Dec 16",
    "source": "UNC board"
   },
   {
